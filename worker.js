@@ -1,11 +1,13 @@
 import { DurableObject } from "cloudflare:workers";
 
+// ---------------------------------------------------------------
 // Mirror: servidor
-// /       página para você controlar o telefone (no navegador)
-// /start  página para abrir o app no telefone de casa
-// /ws     ponte (WebSocket) entre o telefone e o navegador
+// - /       página para você controlar o telefone (no navegador)
+// - /start  página para abrir o app no telefone de casa
+// - /ws     ponte (WebSocket) entre o telefone e o navegador
 // O vídeo da tela NÃO passa por aqui: vai direto entre os aparelhos.
 // A senha fica guardada na Cloudflare (MIRROR_PASSWORD), nunca no código.
+// ---------------------------------------------------------------
 
 const RELAY_TYPES = ["request", "offer", "answer", "ice"];
 
@@ -21,6 +23,7 @@ export class Room extends DurableObject {
     }
     const role = new URL(request.url).searchParams.get("role") === "phone" ? "phone" : "viewer";
 
+    // Só um telefone e um navegador por vez: o novo substitui o antigo.
     for (const old of this.ctx.getWebSockets(role)) {
       try { old.close(1000, "replaced"); } catch (e) {}
     }
@@ -107,7 +110,9 @@ export default {
       if (!env.MIRROR_PASSWORD || !safeEqual(pw, env.MIRROR_PASSWORD)) {
         return new Response("Unauthorized", { status: 401 });
       }
-      const room = env.ROOM.get(env.ROOM.idFromName("main"));
+      const raw = (url.searchParams.get("name") || "casa1").toLowerCase();
+      const name = raw.replace(/[^a-z0-9_-]/g, "").slice(0, 20) || "casa1";
+      const room = env.ROOM.get(env.ROOM.idFromName(name));
       return room.fetch(request);
     }
 
@@ -117,6 +122,9 @@ export default {
   },
 };
 
+// ---------------------------------------------------------------
+// Página de quem inicia o app no telefone de casa
+// ---------------------------------------------------------------
 const START_PAGE = `<!doctype html>
 <html lang="pt-BR">
 <head>
@@ -139,6 +147,9 @@ p{margin:0;font-size:19px;line-height:1.5;color:#9aa7b6;max-width:320px}
 </body>
 </html>`;
 
+// ---------------------------------------------------------------
+// Página para ver e controlar o telefone
+// ---------------------------------------------------------------
 const VIEWER_PAGE = `<!doctype html>
 <html lang="pt-BR">
 <head>
@@ -151,13 +162,15 @@ const VIEWER_PAGE = `<!doctype html>
 html,body{margin:0;height:100%;background:#12161c;color:#e8edf3;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 #login{display:flex;flex-direction:column;gap:14px;max-width:360px;margin:0 auto;padding:20vh 24px 24px}
 h1{margin:0 0 4px;font-size:30px;font-weight:600}
-input,button{font:inherit;border-radius:12px;border:1px solid #2b3542;background:#1b222b;color:inherit;padding:14px}
+input,button,select{font:inherit;border-radius:12px;border:1px solid #2b3542;background:#1b222b;color:inherit;padding:14px}
 button{cursor:pointer}
 button:active{background:#243040}
 button.primary{background:#5aa9ff;border-color:#5aa9ff;color:#06182c;font-weight:700}
 #msg{min-height:1.3em;margin:0;color:#ff8a80}
 #app{display:flex;flex-direction:column;height:100%}
-#status{padding:8px 12px;font-size:14px;color:#9aa7b6;text-align:center;min-height:34px}
+#top{display:flex;align-items:center;gap:10px;padding:6px 10px}
+#who{padding:8px 10px;font-size:14px}
+#status{flex:1;font-size:14px;color:#9aa7b6;min-height:34px;display:flex;align-items:center}
 #stage{flex:1;min-height:0;background:#000}
 #v{display:block;width:100%;height:100%;object-fit:contain;touch-action:none;user-select:none;-webkit-user-select:none}
 #bar{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:8px}
@@ -175,7 +188,15 @@ button.primary{background:#5aa9ff;border-color:#5aa9ff;color:#06182c;font-weight
   <p id="msg"></p>
 </div>
 <div id="app" hidden>
-  <div id="status"></div>
+  <div id="top">
+    <select id="who">
+      <option value="casa1">casa1</option>
+      <option value="casa2">casa2</option>
+      <option value="casa3">casa3</option>
+      <option value="casa4">casa4</option>
+    </select>
+    <div id="status"></div>
+  </div>
   <div id="stage"><video id="v" autoplay playsinline muted></video></div>
   <div id="bar">
     <button data-k="back">Voltar</button>
@@ -196,6 +217,9 @@ button.primary{background:#5aa9ff;border-color:#5aa9ff;color:#06182c;font-weight
 var $=function(i){return document.getElementById(i)};
 var ws=null,pc=null,dc=null,opened=false,timer=null,pinger=null;
 var pw=localStorage.getItem("mirror_pw")||"";
+var name=localStorage.getItem("mirror_name")||"casa1";
+$("who").value=name;
+if($("who").value!==name){name="casa1";$("who").value=name}
 
 function setStatus(t){$("status").textContent=t||""}
 function sendWs(o){if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))}
@@ -235,7 +259,7 @@ function onMsg(m){
 function connect(){
   clearTimeout(timer);opened=false;
   var proto=location.protocol==="https:"?"wss:":"ws:";
-  ws=new WebSocket(proto+"//"+location.host+"/ws?role=viewer&pw="+encodeURIComponent(pw));
+  ws=new WebSocket(proto+"//"+location.host+"/ws?role=viewer&name="+encodeURIComponent(name)+"&pw="+encodeURIComponent(pw));
   ws.onopen=function(){
     opened=true;
     $("login").hidden=true;$("app").hidden=false;
@@ -258,6 +282,7 @@ function connect(){
   };
 }
 
+/* ---- toque na tela ---- */
 var v=$("v"),down=null;
 function norm(cx,cy){
   var r=v.getBoundingClientRect(),vw=v.videoWidth,vh=v.videoHeight;
@@ -282,6 +307,7 @@ v.addEventListener("pointerup",function(e){
 });
 v.addEventListener("pointercancel",function(){down=null});
 
+/* ---- botões ---- */
 var btns=document.querySelectorAll("#bar button");
 for(var i=0;i<btns.length;i++){
   btns[i].addEventListener("click",function(){sendCtl({t:"key",k:this.getAttribute("data-k")})});
@@ -290,6 +316,17 @@ function sendText(){var t=$("txt").value;if(!t)return;sendCtl({t:"text",s:t});$(
 $("send").addEventListener("click",sendText);
 $("txt").addEventListener("keydown",function(e){if(e.key==="Enter")sendText()});
 $("del").addEventListener("click",function(){sendCtl({t:"del"})});
+
+
+$("who").addEventListener("change",function(){
+  name=$("who").value;
+  localStorage.setItem("mirror_name",name);
+  clearTimeout(timer);clearInterval(pinger);
+  if(ws){ws.onclose=null;try{ws.close()}catch(e){}}
+  closePc();
+  setStatus("Conectando a "+name+"...");
+  connect();
+});
 
 function login(){
   var p=$("pw").value;
