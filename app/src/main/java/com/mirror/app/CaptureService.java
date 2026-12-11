@@ -64,6 +64,7 @@ public class CaptureService extends Service {
     private boolean remoteSet = false;
     private String server = "";
     private String password = "";
+    private String name = "casa1";
 
     private EglBase egl;
     private PeerConnectionFactory factory;
@@ -99,6 +100,7 @@ public class CaptureService extends Service {
         SharedPreferences p = getSharedPreferences("mirror", MODE_PRIVATE);
         server = p.getString("server", "");
         password = p.getString("pw", "");
+        name = p.getString("name", "casa1");
         Intent data = intent.getParcelableExtra("data");
         if (data == null || server.isEmpty() || password.isEmpty()) {
             stopSelf();
@@ -189,7 +191,8 @@ public class CaptureService extends Service {
         }
         String url;
         try {
-            url = "https://" + server + "/ws?role=phone&pw=" + URLEncoder.encode(password, "UTF-8");
+            url = "https://" + server + "/ws?role=phone&name=" + URLEncoder.encode(name, "UTF-8")
+                    + "&pw=" + URLEncoder.encode(password, "UTF-8");
         } catch (Exception e) {
             return;
         }
@@ -432,4 +435,4 @@ public class CaptureService extends Service {
         stopForeground(true);
         super.onDestroy();
     }
-  }
+    }
