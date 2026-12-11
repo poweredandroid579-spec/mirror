@@ -24,6 +24,7 @@ public class MainActivity extends Activity {
 
     private SharedPreferences prefs;
     private EditText serverInput;
+    private EditText nameInput;
     private EditText passInput;
     private TextView statusView;
     private String message = "";
@@ -98,7 +99,11 @@ public class MainActivity extends Activity {
                 .replace("https://", "").replace("http://", "");
         while (server.endsWith("/")) server = server.substring(0, server.length() - 1);
         String pw = passInput.getText().toString();
-        prefs.edit().putString("server", server).putString("pw", pw).apply();
+        String name = nameInput.getText().toString().trim().toLowerCase()
+                .replaceAll("[^a-z0-9_-]", "");
+        if (name.isEmpty()) name = "casa1";
+        prefs.edit().putString("server", server).putString("pw", pw)
+                .putString("name", name).apply();
     }
 
     private void refreshStatus() {
@@ -130,6 +135,12 @@ public class MainActivity extends Activity {
         serverInput.setSingleLine(true);
         serverInput.setText(prefs.getString("server", DEFAULT_SERVER));
         root.addView(serverInput);
+
+        nameInput = new EditText(this);
+        nameInput.setHint("Nome deste telefone (casa1, casa2, casa3 ou casa4)");
+        nameInput.setSingleLine(true);
+        nameInput.setText(prefs.getString("name", "casa1"));
+        root.addView(nameInput);
 
         passInput = new EditText(this);
         passInput.setHint("Senha");
@@ -173,4 +184,4 @@ public class MainActivity extends Activity {
 
         setContentView(scroll);
     }
-  }
+            }
